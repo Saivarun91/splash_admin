@@ -1,6 +1,6 @@
 'use client';
 
-import { Users, Mail, Calendar, User as UserIcon, Shield, Search, Plus, X, AlertCircle } from 'lucide-react';
+import { Users, Mail, Calendar, User as UserIcon, Shield, Search, Plus, X, AlertCircle, Trash2 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
@@ -15,6 +15,10 @@ export function OrganizationUsers({ organization, onUserAdded }) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
+  const [deletingUserId, setDeletingUserId] = useState(null);
+  
+  // Check if current user is admin
+  const isAdmin = typeof window !== 'undefined' && localStorage.getItem('user_role') === 'admin';
 
   // Prepare user data
   const members = organization?.members || [];
@@ -54,10 +58,30 @@ export function OrganizationUsers({ organization, onUserAdded }) {
         </Badge>
       );
     }
+    
+    // Map role values to display names
+    const roleDisplayMap = {
+      'chief_editor': 'Chief Editor',
+      'creative_head': 'Creative Head',
+      'member': 'Member',
+      'Chief Editor': 'Chief Editor',
+      'Creative Head': 'Creative Head',
+      'Member': 'Member',
+    };
+    
+    const roleDisplay = roleDisplayMap[role] || role || 'Member';
+    
+    let badgeColor = 'bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-300';
+    if (role === 'chief_editor' || role === 'Chief Editor') {
+      badgeColor = 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/20 dark:text-indigo-300';
+    } else if (role === 'creative_head' || role === 'Creative Head') {
+      badgeColor = 'bg-pink-100 text-pink-800 dark:bg-pink-900/20 dark:text-pink-300';
+    }
+    
     return (
-      <Badge className="bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-300">
+      <Badge className={badgeColor}>
         <UserIcon size={12} className="mr-1" />
-        Member
+        {roleDisplay}
       </Badge>
     );
   };
@@ -112,6 +136,35 @@ export function OrganizationUsers({ organization, onUserAdded }) {
       setError(error.message || 'Failed to add user');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDeleteUser = async (userId, userEmail) => {
+    if (!window.confirm(`Are you sure you want to remove ${userEmail} from this organization?`)) {
+      return;
+    }
+
+    setDeletingUserId(userId);
+    setError('');
+    setSuccess('');
+
+    try {
+      const response = await organizationAPI.removeUser(organization.id, userId);
+
+      if (response.success) {
+        setSuccess('User removed successfully!');
+        
+        // Call the callback to refresh organization data
+        if (onUserAdded) {
+          onUserAdded();
+        }
+        
+        setTimeout(() => setSuccess(''), 3000);
+      }
+    } catch (error) {
+      setError(error.message || 'Failed to remove user');
+    } finally {
+      setDeletingUserId(null);
     }
   };
 
@@ -233,6 +286,20 @@ export function OrganizationUsers({ organization, onUserAdded }) {
                         </p>
                       </div>
                     </div>
+                    {isAdmin && !user.isOwner && user.id !== 'owner' && (
+                      <button
+                        onClick={() => handleDeleteUser(user.id || user.user_id, user.email || user.user_email)}
+                        disabled={deletingUserId === (user.id || user.user_id)}
+                        className="p-2 text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        title="Remove user from organization"
+                      >
+                        {deletingUserId === (user.id || user.user_id) ? (
+                          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-red-600"></div>
+                        ) : (
+                          <Trash2 size={16} />
+                        )}
+                      </button>
+                    )}
                   </div>
                   <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-100 dark:border-gray-800">
                     {getRoleBadge(user.organization_role || user.role, user.isOwner)}
@@ -304,9 +371,8 @@ export function OrganizationUsers({ organization, onUserAdded }) {
                   className="w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 >
                   <option value="member">Member</option>
-                  <option value="editor">Editor</option>
                   <option value="chief_editor">Chief Editor</option>
-                  <option value="admin">Admin</option>
+                  <option value="creative_head">Creative Head</option>
                 </select>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                   Select the role for this user in the organization
