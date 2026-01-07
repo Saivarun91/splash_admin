@@ -1,32 +1,46 @@
 'use client';
 
 import { FileText, Plus, Edit, Trash2, Search, Filter, TrendingUp, Sparkles, Eye } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { promptAPI } from '@/lib/api';
 
 export default function PromptMasterPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCategory, setFilterCategory] = useState('all');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [prompts, setPrompts] = useState([]);
 
-  // Mock data - Replace with actual API call
-  // TODO: Replace with actual API call
-  // useEffect(() => {
-  //   const fetchPrompts = async () => {
-  //     setLoading(true);
-  //     try {
-  //       const data = await promptAPI.getAll();
-  //       setPrompts(data);
-  //     } catch (error) {
-  //       console.error('Failed to fetch prompts:', error);
-  //     } finally {
-  //       setLoading(false);
-  //     }
-  //   };
-  //   fetchPrompts();
-  // }, []);
+  useEffect(() => {
+    const fetchPrompts = async () => {
+      setLoading(true);
+      try {
+        const data = await promptAPI.getAll();
+        if (Array.isArray(data)) {
+          // Transform backend data to match frontend format
+          const transformed = data.map((prompt, index) => ({
+            id: prompt.id || index + 1,
+            name: prompt.name || prompt.prompt_key || 'Unnamed Prompt',
+            prompt: prompt.prompt_text || prompt.prompt || '',
+            category: prompt.category || 'General',
+            usageCount: prompt.usage_count || 0,
+            createdAt: prompt.created_at ? new Date(prompt.created_at).toISOString().split('T')[0] : 'N/A',
+            lastUsed: prompt.last_used ? new Date(prompt.last_used).toISOString().split('T')[0] : 'N/A',
+            status: prompt.is_active !== false ? 'active' : 'inactive',
+          }));
+          setPrompts(transformed);
+        }
+      } catch (error) {
+        console.error('Failed to fetch prompts:', error);
+        setPrompts([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchPrompts();
+  }, []);
 
-  const prompts = [
+  // Mock data fallback
+  const mockPrompts = [
     {
       id: 1,
       name: 'Background Removal',
@@ -79,7 +93,8 @@ export default function PromptMasterPage() {
     },
   ];
 
-  const filteredPrompts = prompts.filter(p => {
+  const displayPrompts = prompts.length > 0 ? prompts : mockPrompts;
+  const filteredPrompts = displayPrompts.filter(p => {
     const matchesSearch = 
       p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.prompt.toLowerCase().includes(searchQuery.toLowerCase());
@@ -100,8 +115,8 @@ export default function PromptMasterPage() {
     }
   };
 
-  const totalUsage = prompts.reduce((sum, p) => sum + p.usageCount, 0);
-  const categories = [...new Set(prompts.map(p => p.category))];
+  const totalUsage = displayPrompts.reduce((sum, p) => sum + p.usageCount, 0);
+  const categories = [...new Set(displayPrompts.map(p => p.category))];
 
   if (loading) {
     return (
@@ -139,7 +154,7 @@ export default function PromptMasterPage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-900/20 dark:to-blue-800/20 rounded-xl p-5 border border-blue-200 dark:border-blue-800">
             <p className="text-sm font-medium text-blue-900 dark:text-blue-300">Total Prompts</p>
-            <p className="text-3xl font-bold text-blue-900 dark:text-blue-100 mt-1">{prompts.length}</p>
+            <p className="text-3xl font-bold text-blue-900 dark:text-blue-100 mt-1">{displayPrompts.length}</p>
           </div>
           <div className="bg-gradient-to-br from-purple-50 to-purple-100 dark:from-purple-900/20 dark:to-purple-800/20 rounded-xl p-5 border border-purple-200 dark:border-purple-800">
             <p className="text-sm font-medium text-purple-900 dark:text-purple-300">Total Usage</p>

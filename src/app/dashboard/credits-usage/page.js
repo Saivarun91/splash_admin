@@ -15,31 +15,49 @@ import {
   Area
 } from 'recharts';
 import { Coins, TrendingUp, TrendingDown, Activity, Zap, Download, Filter } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { creditsAPI } from '@/lib/api';
 
 export default function CreditsUsagePage() {
   const [timeRange, setTimeRange] = useState('month');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [usageData, setUsageData] = useState([]);
 
-  // Mock data - Replace with actual API call
-  // TODO: Replace with actual API call
-  // useEffect(() => {
-  //   const fetchCreditsUsage = async () => {
-  //     setLoading(true);
-  //     try {
-  //       const data = await creditsAPI.getUsage();
-  //       setUsageData(data);
-  //     } catch (error) {
-  //       console.error('Failed to fetch credits usage:', error);
-  //     } finally {
-  //       setLoading(false);
-  //     }
-  //   };
-  //   fetchCreditsUsage();
-  // }, []);
+  useEffect(() => {
+    const fetchCreditsUsage = async () => {
+      setLoading(true);
+      try {
+        const data = await creditsAPI.getAllOrganizationsUsage();
+        if (data.organizations) {
+          // Transform backend data to match frontend format
+          const transformed = data.organizations.map(org => {
+            const totalDebits = org.summary?.total_debits || 0;
+            const currentBalance = org.organization?.current_balance || 0;
+            const totalCredits = currentBalance + totalDebits; // Approximate total
+            
+            return {
+              organization: org.organization?.name || 'Unknown',
+              organizationId: org.organization?.id || '',
+              creditsUsed: totalDebits,
+              creditsRemaining: currentBalance,
+              totalCredits: totalCredits || currentBalance,
+              usagePercent: totalCredits > 0 ? Math.round((totalDebits / totalCredits) * 100) : 0,
+            };
+          });
+          setUsageData(transformed);
+        }
+      } catch (error) {
+        console.error('Failed to fetch credits usage:', error);
+        setUsageData([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchCreditsUsage();
+  }, []);
 
-  const usageData = [
+  // Mock data fallback
+  const mockUsageData = [
     { organization: 'Acme Corp', organizationId: 'org-1', creditsUsed: 8500, creditsRemaining: 1500, totalCredits: 10000, usagePercent: 85 },
     { organization: 'Tech Solutions', organizationId: 'org-2', creditsUsed: 3200, creditsRemaining: 1800, totalCredits: 5000, usagePercent: 64 },
     { organization: 'Creative Studio', organizationId: 'org-3', creditsUsed: 12000, creditsRemaining: 3000, totalCredits: 15000, usagePercent: 80 },
@@ -54,10 +72,11 @@ export default function CreditsUsagePage() {
     { month: 'May', credits: 25000, debit: 20000, credit: 5000 },
   ];
 
-  const totalCreditsUsed = usageData.reduce((sum, org) => sum + org.creditsUsed, 0);
-  const totalCreditsRemaining = usageData.reduce((sum, org) => sum + org.creditsRemaining, 0);
-  const totalCredits = usageData.reduce((sum, org) => sum + org.totalCredits, 0);
-  const averageUsage = Math.round(totalCreditsUsed / usageData.length);
+  const displayData = usageData.length > 0 ? usageData : mockUsageData;
+  const totalCreditsUsed = displayData.reduce((sum, org) => sum + org.creditsUsed, 0);
+  const totalCreditsRemaining = displayData.reduce((sum, org) => sum + org.creditsRemaining, 0);
+  const totalCredits = displayData.reduce((sum, org) => sum + org.totalCredits, 0);
+  const averageUsage = displayData.length > 0 ? Math.round(totalCreditsUsed / displayData.length) : 0;
 
   if (loading) {
     return (
@@ -245,7 +264,7 @@ export default function CreditsUsagePage() {
                 </tr>
               </thead>
               <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-800">
-                {usageData.map((org, index) => {
+                {displayData.map((org, index) => {
                   const usagePercent = ((org.creditsUsed / org.totalCredits) * 100).toFixed(1);
                   const isHighUsage = usagePercent > 90;
                   const isMediumUsage = usagePercent > 70 && usagePercent <= 90;

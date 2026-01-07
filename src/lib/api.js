@@ -19,18 +19,27 @@ async function apiRequest(endpoint, options = {}) {
   };
 
   // Add authentication token if available
-  // Backend uses authentication middleware - adjust based on your auth implementation
+  // Backend uses JWT Bearer token authentication
   if (typeof window !== 'undefined') {
     const token = localStorage.getItem('auth_token') || localStorage.getItem('token');
     if (token) {
-      // Adjust based on your backend auth implementation
       config.headers.Authorization = `Bearer ${token}`;
-      // Or if using session-based: config.credentials = 'include';
     }
   }
 
   try {
     const response = await fetch(url, config);
+    
+    // Handle 401 Unauthorized - token expired or invalid
+    if (response.status === 401) {
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('auth_token');
+        localStorage.removeItem('token');
+        window.location.href = '/';
+      }
+      throw new Error('Authentication failed. Please login again.');
+    }
+    
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       throw new Error(errorData.error || errorData.message || `API Error: ${response.statusText}`);
@@ -43,14 +52,33 @@ async function apiRequest(endpoint, options = {}) {
 }
 
 /**
+ * Authentication API functions
+ */
+export const authAPI = {
+  login: (email, password) => apiRequest('/api/login/', {
+    method: 'POST',
+    body: JSON.stringify({ email, password })
+  }),
+  register: (data) => apiRequest('/api/register/', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
+  getProfile: () => apiRequest('/api/profile/'),
+  updateProfile: (data) => apiRequest('/api/profile/update/', {
+    method: 'PUT',
+    body: JSON.stringify(data)
+  }),
+};
+
+/**
  * Dashboard API functions
- * Note: These endpoints may need to be created in the backend
- * For now, using placeholder endpoints that match backend structure
+ * Admin dashboard statistics
  */
 export const dashboardAPI = {
-  getStats: () => apiRequest('/probackendapp/api/admin/dashboard/stats'),
+  getStats: () => apiRequest('/api/admin/dashboard/stats'),
   getImageGenerationData: (timeRange = 'day') =>
-    apiRequest(`/probackendapp/api/admin/dashboard/images?range=${timeRange}`),
+    apiRequest(`/api/admin/dashboard/images?range=${timeRange}`),
+  getAllCharts: () => apiRequest('/api/admin/dashboard/all-charts'),
 };
 
 /**
@@ -58,34 +86,55 @@ export const dashboardAPI = {
  * Based on Organization model from splash_backend/organization/models.py
  */
 export const organizationAPI = {
-  getAll: () => apiRequest('/probackendapp/api/admin/organizations'),
-  getById: (id) => apiRequest(`/probackendapp/api/admin/organizations/${id}`),
-  create: (data) => apiRequest('/probackendapp/api/admin/organizations', { 
+  getAll: () => apiRequest('/api/organizations/list/'),
+  getById: (id) => apiRequest(`/api/organizations/${id}/`),
+  create: (data) => apiRequest('/api/organizations/create/', { 
     method: 'POST', 
     body: JSON.stringify(data) 
   }),
   update: (id, data) =>
-    apiRequest(`/probackendapp/api/admin/organizations/${id}`, { 
+    apiRequest(`/api/organizations/${id}/update/`, { 
       method: 'PUT', 
       body: JSON.stringify(data) 
     }),
-  delete: (id) => apiRequest(`/probackendapp/api/admin/organizations/${id}`, { 
+  delete: (id) => apiRequest(`/api/organizations/${id}/delete/`, { 
     method: 'DELETE' 
+  }),
+  addCredits: (id, amount, reason) => apiRequest(`/api/organizations/${id}/add-credits/`, {
+    method: 'POST',
+    body: JSON.stringify({ amount, reason })
+  }),
+  removeCredits: (id, amount, reason) => apiRequest(`/api/organizations/${id}/remove-credits/`, {
+    method: 'POST',
+    body: JSON.stringify({ amount, reason })
+  }),
+  getCredits: (id) => apiRequest(`/api/organizations/${id}/`),
+  addUser: (data) => apiRequest('/api/organizations/add-user/', {
+    method: 'POST',
+    body: JSON.stringify(data)
   }),
 };
 
 /**
- * Subscription API functions
+ * Subscription/Plan API functions
  * Based on Plan model from splash_backend/plans/models.py
+ * Note: Plan management endpoints may need to be created in backend
  */
 export const subscriptionAPI = {
-  getAll: () => apiRequest('/probackendapp/api/admin/subscriptions'),
-  getById: (id) => apiRequest(`/probackendapp/api/admin/subscriptions/${id}`),
+  getAll: () => apiRequest('/api/plans/'),
+  getById: (id) => apiRequest(`/api/plans/${id}/`),
+  create: (data) => apiRequest('/api/plans/create/', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
   update: (id, data) =>
-    apiRequest(`/probackendapp/api/admin/subscriptions/${id}`, { 
+    apiRequest(`/api/plans/${id}/update/`, { 
       method: 'PUT', 
       body: JSON.stringify(data) 
     }),
+  delete: (id) => apiRequest(`/api/plans/${id}/delete/`, {
+    method: 'DELETE'
+  }),
 };
 
 /**
@@ -101,16 +150,18 @@ export const paymentAPI = {
 /**
  * Credits Usage API functions
  * Based on CreditLedger model from splash_backend/CREDITS/models.py
- * and OrgUsageSnapshotDaily from splash_backend/usage_tracking/models.py
  */
 export const creditsAPI = {
-  getUsage: () => apiRequest('/probackendapp/api/admin/credits/usage'),
-  getByOrganization: (orgId) => apiRequest(`/probackendapp/api/admin/credits/usage/${orgId}`),
-  getMonthlyUsage: () => apiRequest('/probackendapp/api/admin/credits/monthly'),
-  getLedger: (params = {}) => {
+  getAllOrganizationsUsage: (params = {}) => {
     const queryString = new URLSearchParams(params).toString();
-    return apiRequest(`/probackendapp/api/admin/credits/ledger?${queryString}`);
+    return apiRequest(`/api/credits/all-organizations/usage/?${queryString}`);
   },
+  getOrganizationUsage: (orgId, params = {}) => {
+    const queryString = new URLSearchParams(params).toString();
+    return apiRequest(`/api/credits/organization/${orgId}/usage/?${queryString}`);
+  },
+  getOrganizationSummary: (orgId) => 
+    apiRequest(`/api/credits/organization/${orgId}/summary/`),
 };
 
 /**
@@ -184,6 +235,10 @@ export const projectAPI = {
 export const userAPI = {
   getAll: () => apiRequest('/api/users/'),
   getById: (id) => apiRequest(`/api/users/${id}/`),
+  invite: (data) => apiRequest('/api/users/invite/', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
 };
 
 export default apiRequest;

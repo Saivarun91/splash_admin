@@ -17,31 +17,9 @@ import {
 } from 'recharts';
 import { Building2, Image as ImageIcon, TrendingUp, Users, Activity, Zap, DollarSign, BarChart3 } from 'lucide-react';
 import { dashboardAPI } from '@/lib/api';
+// import { useEffect } from 'react';
 
-// Mock data - Replace with actual API calls
-const mockImageGenerationData = [
-  { date: '2024-01-01', count: 120 },
-  { date: '2024-01-02', count: 190 },
-  { date: '2024-01-03', count: 300 },
-  { date: '2024-01-04', count: 250 },
-  { date: '2024-01-05', count: 400 },
-  { date: '2024-01-06', count: 350 },
-  { date: '2024-01-07', count: 450 },
-];
-
-const mockWeeklyData = [
-  { week: 'Week 1', images: 1200 },
-  { week: 'Week 2', images: 1900 },
-  { week: 'Week 3', images: 2300 },
-  { week: 'Week 4', images: 2800 },
-];
-
-const mockMonthlyData = [
-  { month: 'Jan', images: 8500 },
-  { month: 'Feb', images: 12000 },
-  { month: 'Mar', images: 15000 },
-  { month: 'Apr', images: 18000 },
-];
+// All data is now fetched dynamically from the backend
 
 export default function Dashboard() {
   const [timeRange, setTimeRange] = useState('day');
@@ -54,45 +32,97 @@ export default function Dashboard() {
     activeSubscriptions: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [chartData, setChartData] = useState([]);
+  const [weeklyData, setWeeklyData] = useState([]);
+  const [monthlyData, setMonthlyData] = useState([]);
+  const [isInitialLoad, setIsInitialLoad] = useState(true);
 
+  // Fetch dashboard stats on component mount
   useEffect(() => {
-    // TODO: Replace with actual API call
-    // Example: 
-    // const fetchStats = async () => {
-    //   try {
-    //     const data = await dashboardAPI.getStats();
-    //     setStats(data);
-    //   } catch (error) {
-    //     console.error('Failed to fetch stats:', error);
-    //   } finally {
-    //     setLoading(false);
-    //   }
-    // };
-    // fetchStats();
-
-    // Mock data - Replace with actual API call when backend endpoints are ready
-    setStats({
-      totalOrganizations: 45,
-      totalImages: 52340,
-      totalUsers: 234,
-      growthRate: 12.5,
-      totalCredits: 125000,
-      activeSubscriptions: 38,
-    });
-    setLoading(false);
+    const fetchStats = async () => {
+      setLoading(true);
+      try {
+        const statsResponse = await dashboardAPI.getStats();
+        if (statsResponse.success && statsResponse.stats) {
+          setStats({
+            totalOrganizations: statsResponse.stats.totalOrganizations || 0,
+            totalImages: statsResponse.stats.totalImages || 0,
+            totalUsers: statsResponse.stats.totalUsers || 0,
+            growthRate: statsResponse.stats.growthRate || 0,
+            totalCredits: statsResponse.stats.totalCredits || 0,
+            activeSubscriptions: statsResponse.stats.activeSubscriptions || 0,
+          });
+        }
+      } catch (error) {
+        console.error('Failed to fetch stats:', error);
+      } finally {
+        setLoading(false);
+        setIsInitialLoad(false);
+      }
+    };
+    fetchStats();
   }, []);
 
-  const getChartData = () => {
-    switch (timeRange) {
-      case 'day':
-        return mockImageGenerationData;
-      case 'week':
-        return mockWeeklyData;
-      case 'month':
-        return mockMonthlyData;
-      default:
-        return mockImageGenerationData;
+  // Fetch chart data when component mounts and when timeRange changes
+  useEffect(() => {
+    const fetchChartData = async () => {
+      try {
+        // Fetch all three chart types in parallel
+        const [dailyResponse, weeklyResponse, monthlyResponse] = await Promise.all([
+          dashboardAPI.getImageGenerationData('day'),
+          dashboardAPI.getImageGenerationData('week'),
+          dashboardAPI.getImageGenerationData('month')
+        ]);
+
+        if (dailyResponse.success && dailyResponse.data) {
+          setChartData(dailyResponse.data);
+        }
+        if (weeklyResponse.success && weeklyResponse.data) {
+          setWeeklyData(weeklyResponse.data);
+        }
+        if (monthlyResponse.success && monthlyResponse.data) {
+          setMonthlyData(monthlyResponse.data);
+        }
+      } catch (error) {
+        console.error('Failed to fetch chart data:', error);
+      }
+    };
+    fetchChartData();
+  }, []); // Only run once on mount
+
+  // Update main chart when timeRange changes
+  useEffect(() => {
+    if (isInitialLoad) {
+      return; // Skip on initial load
     }
+
+    const fetchChartData = async () => {
+      try {
+        const data = await dashboardAPI.getImageGenerationData(timeRange);
+        if (data.success && data.data && data.data.length > 0) {
+          setChartData(data.data);
+        }
+      } catch (error) {
+        console.error('Failed to fetch chart data:', error);
+      }
+    };
+    fetchChartData();
+  }, [timeRange, isInitialLoad]);
+
+  const getChartData = () => {
+    // Return empty array if no data to prevent chart errors
+    if (!chartData || chartData.length === 0) {
+      return [];
+    }
+    return chartData;
+  };
+
+  const getWeeklyData = () => {
+    return weeklyData && weeklyData.length > 0 ? weeklyData : [];
+  };
+
+  const getMonthlyData = () => {
+    return monthlyData && monthlyData.length > 0 ? monthlyData : [];
   };
 
   const getXAxisKey = () => {
@@ -237,7 +267,8 @@ export default function Dashboard() {
           </div>
 
           <ResponsiveContainer width="100%" height={400}>
-            <AreaChart data={getChartData()}>
+            {getChartData().length > 0 ? (
+              <AreaChart data={getChartData()}>
               <defs>
                 <linearGradient id="colorImages" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
@@ -267,15 +298,22 @@ export default function Dashboard() {
                 className="dark:bg-gray-800 dark:border-gray-700"
               />
               <Legend />
-              <Area
-                type="monotone"
-                dataKey={timeRange === 'day' ? 'count' : 'images'}
-                stroke="#3b82f6"
-                strokeWidth={3}
-                fill="url(#colorImages)"
-                name="Images Generated"
-              />
+              {getChartData().length > 0 && (
+                <Area
+                  type="monotone"
+                  dataKey={timeRange === 'day' ? 'count' : 'images'}
+                  stroke="#3b82f6"
+                  strokeWidth={3}
+                  fill="url(#colorImages)"
+                  name="Images Generated"
+                />
+              )}
             </AreaChart>
+            ) : (
+              <div className="flex items-center justify-center h-full">
+                <p className="text-gray-500 dark:text-gray-400">No data available</p>
+              </div>
+            )}
           </ResponsiveContainer>
         </div>
 
@@ -294,7 +332,7 @@ export default function Dashboard() {
               </div>
             </div>
             <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={mockWeeklyData}>
+              <BarChart data={getWeeklyData()}>
                 <CartesianGrid strokeDasharray="3 3" className="stroke-gray-200 dark:stroke-gray-800" />
                 <XAxis
                   dataKey="week"
@@ -315,7 +353,9 @@ export default function Dashboard() {
                     boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
                   }}
                 />
-                <Bar dataKey="images" fill="url(#colorBlue)" radius={[8, 8, 0, 0]} />
+                {getWeeklyData().length > 0 && (
+                  <Bar dataKey="images" fill="url(#colorBlue)" radius={[8, 8, 0, 0]} />
+                )}
                 <defs>
                   <linearGradient id="colorBlue" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.8} />
@@ -339,7 +379,7 @@ export default function Dashboard() {
               </div>
             </div>
             <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={mockMonthlyData}>
+              <BarChart data={getMonthlyData()}>
                 <CartesianGrid strokeDasharray="3 3" className="stroke-gray-200 dark:stroke-gray-800" />
                 <XAxis
                   dataKey="month"
@@ -360,7 +400,9 @@ export default function Dashboard() {
                     boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
                   }}
                 />
-                <Bar dataKey="images" fill="url(#colorGreen)" radius={[8, 8, 0, 0]} />
+                {getMonthlyData().length > 0 && (
+                  <Bar dataKey="images" fill="url(#colorGreen)" radius={[8, 8, 0, 0]} />
+                )}
                 <defs>
                   <linearGradient id="colorGreen" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#10b981" stopOpacity={0.8} />

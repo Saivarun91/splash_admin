@@ -18,36 +18,22 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      // TODO: Replace with actual API call
-      // Example:
-      // const response = await fetch('/api/auth/login', {
-      //   method: 'POST',
-      //   headers: { 'Content-Type': 'application/json' },
-      //   body: JSON.stringify({ email, password }),
-      // });
-      // const data = await response.json();
-      // if (response.ok) {
-      //   localStorage.setItem('auth_token', data.token);
-      //   router.push('/dashboard');
-      // } else {
-      //   setError(data.message || 'Invalid credentials');
-      // }
-
-      // Mock authentication - Remove when backend is ready
-      if (email && password) {
-        // Simulate API call delay
-        await new Promise(resolve => setTimeout(resolve, 1000));
-
-        // Mock successful login
-        localStorage.setItem('auth_token', 'mock_token_12345');
-        localStorage.setItem('user_email', email);
-
+      const { authAPI } = await import('@/lib/api');
+      const data = await authAPI.login(email, password);
+      
+      if (data.token) {
+        localStorage.setItem('auth_token', data.token);
+        if (data.user) {
+          localStorage.setItem('user_email', data.user.email);
+          localStorage.setItem('user_id', data.user.id);
+          localStorage.setItem('user_role', data.user.role);
+        }
         router.push('/dashboard');
       } else {
-        setError('Please enter both email and password');
+        setError(data.message || 'Invalid credentials');
       }
     } catch (err) {
-      setError('An error occurred. Please try again.');
+      setError(err.message || 'An error occurred. Please try again.');
       console.error('Login error:', err);
     } finally {
       setLoading(false);

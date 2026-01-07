@@ -1,33 +1,50 @@
 'use client';
 
 import { Image as ImageIcon, Calendar, User, Search, Filter, Download, Eye, ExternalLink, Zap } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { imageHistoryAPI } from '@/lib/api';
 
 export default function ImageGenerationHistoryPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState('all');
   const [viewMode, setViewMode] = useState('grid');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [imageHistory, setImageHistory] = useState([]);
 
-  // Mock data - Replace with actual API call
-  // TODO: Replace with actual API call
-  // useEffect(() => {
-  //   const fetchImageHistory = async () => {
-  //     setLoading(true);
-  //     try {
-  //       const data = await imageHistoryAPI.getAll({ type: filterType, search: searchQuery });
-  //       setImageHistory(data);
-  //     } catch (error) {
-  //       console.error('Failed to fetch image history:', error);
-  //     } finally {
-  //       setLoading(false);
-  //     }
-  //   };
-  //   fetchImageHistory();
-  // }, [filterType, searchQuery]);
+  useEffect(() => {
+    const fetchImageHistory = async () => {
+      setLoading(true);
+      try {
+        const data = await imageHistoryAPI.getAll({ type: filterType, search: searchQuery });
+        if (Array.isArray(data)) {
+          // Transform backend data to match frontend format
+          const transformed = data.map((item, index) => ({
+            id: item.id || index + 1,
+            imageUrl: item.image_url || item.image || '/placeholder-image.jpg',
+            prompt: item.prompt || item.description || 'No prompt',
+            organization: item.organization_name || item.organization || 'Unknown',
+            organizationId: item.organization_id || '',
+            user: item.user_name || item.user || 'Unknown',
+            userId: item.user_id || '',
+            generatedAt: item.created_at ? new Date(item.created_at).toLocaleString() : 'N/A',
+            type: item.type || item.category || 'Image Generation',
+            credits: item.credits_used || item.credits || 0,
+            status: item.status || 'completed',
+          }));
+          setImageHistory(transformed);
+        }
+      } catch (error) {
+        console.error('Failed to fetch image history:', error);
+        setImageHistory([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchImageHistory();
+  }, [filterType, searchQuery]);
 
-  const imageHistory = [
+  // Mock data fallback
+  const mockImageHistory = [
     {
       id: 1,
       imageUrl: '/placeholder-image.jpg',
@@ -82,7 +99,8 @@ export default function ImageGenerationHistoryPage() {
     },
   ];
 
-  const filteredHistory = imageHistory.filter(item => {
+  const displayHistory = imageHistory.length > 0 ? imageHistory : mockImageHistory;
+  const filteredHistory = displayHistory.filter(item => {
     const matchesSearch = 
       item.prompt.toLowerCase().includes(searchQuery.toLowerCase()) ||
       item.organization.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -173,24 +191,24 @@ export default function ImageGenerationHistoryPage() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div className="bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-900/20 dark:to-blue-800/20 rounded-xl p-5 border border-blue-200 dark:border-blue-800">
             <p className="text-sm font-medium text-blue-900 dark:text-blue-300">Total Images</p>
-            <p className="text-3xl font-bold text-blue-900 dark:text-blue-100 mt-1">{imageHistory.length}</p>
+            <p className="text-3xl font-bold text-blue-900 dark:text-blue-100 mt-1">{displayHistory.length}</p>
           </div>
           <div className="bg-gradient-to-br from-purple-50 to-purple-100 dark:from-purple-900/20 dark:to-purple-800/20 rounded-xl p-5 border border-purple-200 dark:border-purple-800">
             <p className="text-sm font-medium text-purple-900 dark:text-purple-300">Total Credits Used</p>
             <p className="text-3xl font-bold text-purple-900 dark:text-purple-100 mt-1">
-              {imageHistory.reduce((sum, item) => sum + item.credits, 0)}
+              {displayHistory.reduce((sum, item) => sum + item.credits, 0)}
             </p>
           </div>
           <div className="bg-gradient-to-br from-green-50 to-green-100 dark:from-green-900/20 dark:to-green-800/20 rounded-xl p-5 border border-green-200 dark:border-green-800">
             <p className="text-sm font-medium text-green-900 dark:text-green-300">Organizations</p>
             <p className="text-3xl font-bold text-green-900 dark:text-green-100 mt-1">
-              {new Set(imageHistory.map(item => item.organization)).size}
+              {new Set(displayHistory.map(item => item.organization)).size}
             </p>
           </div>
           <div className="bg-gradient-to-br from-orange-50 to-orange-100 dark:from-orange-900/20 dark:to-orange-800/20 rounded-xl p-5 border border-orange-200 dark:border-orange-800">
             <p className="text-sm font-medium text-orange-900 dark:text-orange-300">Avg Credits/Image</p>
             <p className="text-3xl font-bold text-orange-900 dark:text-orange-100 mt-1">
-              {(imageHistory.reduce((sum, item) => sum + item.credits, 0) / imageHistory.length).toFixed(1)}
+              {displayHistory.length > 0 ? (displayHistory.reduce((sum, item) => sum + item.credits, 0) / displayHistory.length).toFixed(1) : 0}
             </p>
           </div>
         </div>

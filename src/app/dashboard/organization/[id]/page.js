@@ -9,7 +9,7 @@ import { ProjectDetailView } from '@/components/organization/ProjectDetailView';
 import { IndividualImagesView } from '@/components/organization/image-analysis/IndividualImagesView';
 import { OrganizationUsers } from '@/components/organization/OrganizationUsers';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { organizationAPI } from '@/lib/api';
+import { organizationAPI, projectAPI } from '@/lib/api';
 
 export default function OrganizationDetailPage() {
   const params = useParams();
@@ -22,76 +22,61 @@ export default function OrganizationDetailPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // TODO: Replace with actual API call
-    // const fetchOrganization = async () => {
-    //   try {
-    //     const data = await organizationAPI.getById(params.id);
-    //     setOrganization(data);
-    //   } catch (error) {
-    //     console.error('Failed to fetch organization:', error);
-    //   } finally {
-    //     setLoading(false);
-    //   }
-    // };
-    // fetchOrganization();
+    const fetchOrganizationData = async () => {
+      setLoading(true);
+      try {
+        // Fetch organization details
+        const orgData = await organizationAPI.getById(params.id);
+        
+        // Fetch projects for this organization
+        let projects = [];
+        try {
+          const projectsData = await projectAPI.getAll();
+          if (projectsData.projects) {
+            // Filter projects that belong to this organization
+            projects = projectsData.projects.filter(project => {
+              const projectOrgId = project.organization?.id || project.organization_id || project.organization;
+              return projectOrgId === params.id || String(projectOrgId) === String(params.id);
+            });
+          }
+        } catch (error) {
+          console.error('Failed to fetch projects:', error);
+        }
 
-    // Mock data - Based on Organization, Project, Collection models from splash_backend
-    setTimeout(() => {
-      const mockOrg = {
-        id: params.id,
-        name: 'Acme Corporation',
-        owner: {
-          id: 'user-1',
-          email: 'john.doe@acme.com',
-          full_name: 'John Doe',
-          username: 'johndoe',
-        },
-        plan: {
-          id: 'premium',
-          name: 'Premium',
-          credits_per_month: 10000,
-          max_projects: 50,
-        },
-        members: [
-          { id: 'user-1', email: 'john.doe@acme.com', full_name: 'John Doe' },
-          { id: 'user-2', email: 'jane.smith@acme.com', full_name: 'Jane Smith' },
-          { id: 'user-3', email: 'bob.johnson@acme.com', full_name: 'Bob Johnson' },
-        ],
-        totalUsers: 12,
-        totalImages: 5234,
-        totalProjects: 8,
-        activeProjects: 5,
-        completedProjects: 2,
-        draftProjects: 1,
-        growthRate: 12.5,
-        created_at: '2024-01-15',
-        projects: [
-          {
-            id: 'project-1',
-            name: 'Summer Collection 2024',
-            about: 'New summer fashion line featuring vibrant colors and modern designs',
-            created_at: '2024-03-15',
-            members: [
-              { id: 'user-1', email: 'john.doe@acme.com', full_name: 'John Doe' },
-              { id: 'user-2', email: 'jane.smith@acme.com', full_name: 'Jane Smith' },
-            ],
-            totalImages: 245,
-            collection_id: 'collection-1',
+        // Transform backend data to match frontend format
+        const transformedOrg = {
+          id: orgData.id,
+          name: orgData.name,
+          owner: {
+            email: orgData.owner_email,
+            // We'll need to fetch owner details separately if needed
           },
-          {
-            id: 'project-2',
-            name: 'Winter Campaign',
-            about: 'Winter fashion campaign with cozy and warm themes',
-            created_at: '2024-02-10',
-            members: [{ id: 'user-1', email: 'john.doe@acme.com', full_name: 'John Doe' }],
-            totalImages: 180,
-            collection_id: 'collection-2',
-          },
-        ],
-      };
-      setOrganization(mockOrg);
-      setLoading(false);
-    }, 500);
+          owner_email: orgData.owner_email,
+          credit_balance: orgData.credit_balance || 0,
+          members: orgData.members || [],
+          created_at: orgData.created_at,
+          projects: projects,
+          // Calculate stats from projects
+          totalUsers: (orgData.members?.length || 0) + 1, // +1 for owner
+          totalProjects: projects.length,
+          activeProjects: projects.filter(p => p.status === 'active' || p.status === 'in_progress').length,
+          completedProjects: projects.filter(p => p.status === 'completed').length,
+          draftProjects: projects.filter(p => p.status === 'draft').length,
+          totalImages: projects.reduce((sum, p) => sum + (p.total_images || 0), 0),
+        };
+
+        setOrganization(transformedOrg);
+      } catch (error) {
+        console.error('Failed to fetch organization:', error);
+        setOrganization(null);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    if (params.id) {
+      fetchOrganizationData();
+    }
   }, [params.id]);
 
   useEffect(() => {
@@ -325,20 +310,18 @@ export default function OrganizationDetailPage() {
             <div className="space-y-2">
               <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Organization Owner</p>
               <p className="text-lg font-semibold text-gray-900 dark:text-white">
-                {organization.owner?.full_name || organization.owner?.email || 'N/A'}
+                {organization.owner_email || 'N/A'}
               </p>
-              <p className="text-sm text-gray-600 dark:text-gray-400">{organization.owner?.email || ''}</p>
+              <p className="text-sm text-gray-600 dark:text-gray-400">{organization.owner_email || ''}</p>
             </div>
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Subscription Plan</p>
+              <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Credit Balance</p>
               <div className="flex items-center gap-2">
                 <span className="px-3 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded-lg text-sm font-semibold">
-                  {organization.plan?.name || 'N/A'}
+                  {organization.credit_balance?.toLocaleString() || 0} credits
                 </span>
               </div>
-              <p className="text-sm text-gray-600 dark:text-gray-400">
-                {organization.plan?.credits_per_month ? `${organization.plan.credits_per_month.toLocaleString()} credits/month` : ''}
-              </p>
+              <p className="text-sm text-gray-600 dark:text-gray-400">Available credits</p>
             </div>
             <div className="space-y-2">
               <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Created Date</p>
@@ -381,7 +364,7 @@ export default function OrganizationDetailPage() {
                 Team Members
                 {organization.members?.length > 0 && (
                   <span className="ml-2 px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded-full text-xs font-medium">
-                    {organization.members.length + (organization.owner ? 1 : 0)}
+                    {organization.members.length}
                   </span>
                 )}
               </TabsTrigger>
@@ -407,7 +390,25 @@ export default function OrganizationDetailPage() {
           </TabsContent>
 
           <TabsContent value="users" className="m-0 p-8">
-            <OrganizationUsers organization={organization} />
+            <OrganizationUsers 
+              organization={organization} 
+              onUserAdded={() => {
+                // Refresh organization data when user is added
+                const fetchOrg = async () => {
+                  try {
+                    const orgData = await organizationAPI.getById(params.id);
+                    setOrganization(prev => ({
+                      ...prev,
+                      members: orgData.members || [],
+                      totalUsers: (orgData.members?.length || 0) + 1,
+                    }));
+                  } catch (error) {
+                    console.error('Failed to refresh organization:', error);
+                  }
+                };
+                fetchOrg();
+              }}
+            />
           </TabsContent>
 
           <TabsContent value="image-analysis" className="m-0 p-8">
